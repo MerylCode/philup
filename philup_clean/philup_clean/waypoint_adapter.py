@@ -7,6 +7,9 @@ from geometry_msgs.msg import PoseStamped, Twist
 import json, math, time, sys
 import RPi.GPIO as GPIO
 from Rosmaster_Lib import Rosmaster
+#import board
+#from rainbowio import colorwheel
+#import neopixel
 
 SWITCH_PIN = 17
 
@@ -89,7 +92,88 @@ class WaypointAdapter(Node):
             time.sleep(0.05)
         self._cmd.publish(Twist())
         GPIO.cleanup()
+        
+def rainbow(speed):
+    num_pixels = 14
+    pixels = neopixel.NeoPixel(board.GP0, num_pixels, auto_write=False)
+    pixels.brightness = 0.5
 
+    for j in range(255):
+    for i in range(num_pixels):
+        pixel_index = (i * 256 // num_pixels) + j
+        pixels[i] = colorwheel(pixel_index & 255)
+    pixels.show()
+    time.sleep(speed)
+
+def searching(delay):
+    num_pixels = 14
+    pixels = neopixel.NeoPixel(board.GP0, num_pixels, auto_write=False)
+    pixels.brightness = 0.5
+    cyan = (0, 255, 255)
+    
+    lefteye = [0, 1, 2, 3, 6]
+    righteye = [7, 8, 9, 12, 13]
+    pixels.fill((0, 0, 0))
+    for i in lefteye:
+    	pixels[i] = cyan
+    for i in righteye:
+    	pixels[i] = cyan
+    pixels.show()
+    time.sleep(delay)
+
+    pixels.fill((0, 0, 0))
+    pixels.show()
+    time.sleep(.75)
+    
+def ramp():
+    num_pixels = 14
+    pixels = neopixel.NeoPixel(board.GP0, num_pixels, auto_write=False)
+    pixels.brightness = 0.5
+    green = (0, 255, 10)
+
+    pixels.fill(green)
+    pixels.show()
+    
+def lowbattery(delay):
+    num_pixels = 14
+    pixels = neopixel.NeoPixel(board.GP0, num_pixels, auto_write=False)
+    pixels.brightness = 0.5
+    yellow = (255, 120, 0)
+    
+    righteye = [0, 1, 2, 3, 6]
+    lefteye = [7, 8, 9, 12, 13]
+    pixels.fill((0, 0, 0))
+    for i in righteye:
+    	pixels[i] = yellow
+    for i in lefteye:
+    	pixels[i] = yellow
+    pixels.show()
+    time.sleep(delay)
+
+    pixels.fill((0, 0, 0))
+    pixels.show()
+    time.sleep(.75)
+
+def fade_buffer(fade_amount):
+    num_pixels = 14
+    pixels = neopixel.NeoPixel(board.GP0, num_pixels, auto_write=False)
+    pixels.brightness = 0.5
+    for i in range(num_pixels):
+        r, g, b = pixels[i]
+        pixels[i] = (r * fade_amount // 255,
+                     g * fade_amount // 255,
+                     b * fade_amount // 255)
+
+def lost():
+    outer1 = [1, 2, 3, 4, 5, 6]
+    outer2 = [8, 9, 10, 11, 12, 13]
+    for i in range(6):
+        fade_buffer(70)          # lower = shorter tail, higher = longer tail
+        pixels[outer1[i]] = red   # use outer1[5 - i] for reverse direction
+        pixels[outer2[i]] = red   # use outer2[5 - i] for reverse direction
+        pixels.show()
+        time.sleep(0.09)
+        
 def main():
     rclpy.init()
     path = sys.argv[1] if len(sys.argv) > 1 else \
