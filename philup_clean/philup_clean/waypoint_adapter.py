@@ -54,13 +54,13 @@ class WaypointAdapter(Node):
         self._follow.wait_for_server()
         self._nav.wait_for_server()
         time.sleep(3.0)
-
+        self.searching(4)
         goal = FollowWaypoints.Goal()
         goal.poses = [make_pose(self, wp) for wp in self._waypoints]
         self.get_logger().info(f'Sending {len(goal.poses)} waypoints')
         self._send_and_wait(self._follow, goal)
         self.get_logger().info('Sweep done')
-
+        self.ramp()
         self.get_logger().info('Navigating to ramp...')
         nav_goal = NavigateToPose.Goal()
         nav_goal.pose = make_pose(self, self._dropoff)
@@ -85,6 +85,7 @@ class WaypointAdapter(Node):
         car.set_pwm_servo(1, 0)
         time.sleep(2.0)
         self.get_logger().info('YEEHAW')
+        self.rainbow(0)
         msg.linear.x = -0.25
         end = time.time() + 2.5
         while time.time() < end:
