@@ -95,7 +95,7 @@ class WaypointAdapter(Node):
         
 def rainbow(speed):
     num_pixels = 14
-    pixels = neopixel.NeoPixel(board.GP0, num_pixels, auto_write=False)
+    pixels = neopixel.NeoPixel(board.GP18, num_pixels, auto_write=False)
     pixels.brightness = 0.5
 
     for j in range(255):
@@ -107,7 +107,7 @@ def rainbow(speed):
 
 def searching(delay):
     num_pixels = 14
-    pixels = neopixel.NeoPixel(board.GP0, num_pixels, auto_write=False)
+    pixels = neopixel.NeoPixel(board.GP18, num_pixels, auto_write=False)
     pixels.brightness = 0.5
     cyan = (0, 255, 255)
     
@@ -127,7 +127,7 @@ def searching(delay):
     
 def ramp():
     num_pixels = 14
-    pixels = neopixel.NeoPixel(board.GP0, num_pixels, auto_write=False)
+    pixels = neopixel.NeoPixel(board.GP18, num_pixels, auto_write=False)
     pixels.brightness = 0.5
     green = (0, 255, 10)
 
@@ -136,7 +136,7 @@ def ramp():
     
 def lowbattery(delay):
     num_pixels = 14
-    pixels = neopixel.NeoPixel(board.GP0, num_pixels, auto_write=False)
+    pixels = neopixel.NeoPixel(board.GP18, num_pixels, auto_write=False)
     pixels.brightness = 0.5
     yellow = (255, 120, 0)
     
@@ -156,7 +156,7 @@ def lowbattery(delay):
 
 def fade_buffer(fade_amount):
     num_pixels = 14
-    pixels = neopixel.NeoPixel(board.GP0, num_pixels, auto_write=False)
+    pixels = neopixel.NeoPixel(board.GP18, num_pixels, auto_write=False)
     pixels.brightness = 0.5
     for i in range(num_pixels):
         r, g, b = pixels[i]
