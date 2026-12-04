@@ -2,14 +2,14 @@
 import rclpy
 from rclpy.node import Node
 from rclpy.action import ActionClient
+from rclpy.qos import QoSProfile, DurabilityPolicy
 from nav2_msgs.action import FollowWaypoints, NavigateToPose
 from geometry_msgs.msg import PoseStamped, Twist
+from std_msgs.msg import String, Int32
 import json, math, time, sys
 import RPi.GPIO as GPIO
 from Rosmaster_Lib import Rosmaster
-#import board
-#from rainbowio import colorwheel
-#import neopixel
+from philup_clean.yeehaw import Yeehaw
 
 SWITCH_PIN = 17
 
@@ -33,10 +33,20 @@ class WaypointAdapter(Node):
         self._follow = ActionClient(self, FollowWaypoints, 'follow_waypoints')
         self._nav    = ActionClient(self, NavigateToPose,  'navigate_to_pose')
         self._cmd    = self.create_publisher(Twist, '/cmd_vel', 10)
+        # eyes: transient local so eyes_node gets the latest pattern even
+        # if it starts (or reconnects) after we publish
+        eyes_qos = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
+        self._eyes   = self.create_publisher(String, 'eyes', eyes_qos)
+        # ramp tip servo for the drop-off (same topic yeehaw_node uses)
+        self._servo  = self.create_publisher(Int32, '/ramp_servo', 10)
         with open(waypoints_path) as f:
             wps = json.load(f)
         self._dropoff   = wps[-1]
         self._waypoints = wps[:-1]
+
+    def _set_eyes(self, pattern):
+        self._eyes.publish(String(data=pattern))
+        self.get_logger().info(f'Eyes: {pattern}')
 
     def _send_and_wait(self, client, goal):
         send_future = client.send_goal_async(goal)
@@ -54,127 +64,33 @@ class WaypointAdapter(Node):
         self._follow.wait_for_server()
         self._nav.wait_for_server()
         time.sleep(3.0)
-        self.searching(4)
+
         goal = FollowWaypoints.Goal()
         goal.poses = [make_pose(self, wp) for wp in self._waypoints]
         self.get_logger().info(f'Sending {len(goal.poses)} waypoints')
+        self._set_eyes('searching')
         self._send_and_wait(self._follow, goal)
         self.get_logger().info('Sweep done')
-        self.ramp()
+
         self.get_logger().info('Navigating to ramp...')
         nav_goal = NavigateToPose.Goal()
         nav_goal.pose = make_pose(self, self._dropoff)
         self._send_and_wait(self._nav, nav_goal)
         self.get_logger().info('At ramp, running dropoff')
+        self._set_eyes('ramp')
         self._yeehaw()
+        self._set_eyes('party')
+        time.sleep(1.0)  # give the last eyes message time to go out
 
     def _yeehaw(self):
-        GPIO.setmode(GPIO.BCM)
-        GPIO.setup(SWITCH_PIN, GPIO.IN, pull_up_down=GPIO.PUD_UP)
-        car = Rosmaster(car_type=4, com="/dev/ttyUSB0")
-        car.set_pwm_servo(1, 0)
-        msg = Twist()
-        msg.linear.x = 0.25
-        while GPIO.input(SWITCH_PIN) == GPIO.HIGH:
-            self._cmd.publish(msg)
-            time.sleep(0.05)
-        self._cmd.publish(Twist())
-        time.sleep(1.0)
-        car.set_pwm_servo(1, 110)
-        time.sleep(2.0)
-        car.set_pwm_servo(1, 0)
-        time.sleep(2.0)
-        self.get_logger().info('YEEHAW')
-        self.rainbow(0)
-        msg.linear.x = -0.25
-        end = time.time() + 2.5
-        while time.time() < end:
-            self._cmd.publish(msg)
-            time.sleep(0.05)
-        self._cmd.publish(Twist())
-        GPIO.cleanup()
-        
-def rainbow(speed):
-    num_pixels = 14
-    pixels = neopixel.NeoPixel(board.GP18, num_pixels, auto_write=False)
-    pixels.brightness = 0.5
+        # Ramp drop-off: uses the Yeehaw class from yeehaw.py (odom-guided
+        # climb to the switch, servo tip on /ramp_servo, guided roll-down).
+        try:
+            Yeehaw(self._cmd, self._servo, self.get_logger(), node=self).run()
+        finally:
+            self._cmd.publish(Twist())
+            GPIO.cleanup()
 
-    for j in range(255):
-    for i in range(num_pixels):
-        pixel_index = (i * 256 // num_pixels) + j
-        pixels[i] = colorwheel(pixel_index & 255)
-    pixels.show()
-    time.sleep(speed)
-
-def searching(delay):
-    num_pixels = 14
-    pixels = neopixel.NeoPixel(board.GP18, num_pixels, auto_write=False)
-    pixels.brightness = 0.5
-    cyan = (0, 255, 255)
-    
-    lefteye = [0, 1, 2, 3, 6]
-    righteye = [7, 8, 9, 12, 13]
-    pixels.fill((0, 0, 0))
-    for i in lefteye:
-    	pixels[i] = cyan
-    for i in righteye:
-    	pixels[i] = cyan
-    pixels.show()
-    time.sleep(delay)
-
-    pixels.fill((0, 0, 0))
-    pixels.show()
-    time.sleep(.75)
-    
-def ramp():
-    num_pixels = 14
-    pixels = neopixel.NeoPixel(board.GP18, num_pixels, auto_write=False)
-    pixels.brightness = 0.5
-    green = (0, 255, 10)
-
-    pixels.fill(green)
-    pixels.show()
-    
-def lowbattery(delay):
-    num_pixels = 14
-    pixels = neopixel.NeoPixel(board.GP18, num_pixels, auto_write=False)
-    pixels.brightness = 0.5
-    yellow = (255, 120, 0)
-    
-    righteye = [0, 1, 2, 3, 6]
-    lefteye = [7, 8, 9, 12, 13]
-    pixels.fill((0, 0, 0))
-    for i in righteye:
-    	pixels[i] = yellow
-    for i in lefteye:
-    	pixels[i] = yellow
-    pixels.show()
-    time.sleep(delay)
-
-    pixels.fill((0, 0, 0))
-    pixels.show()
-    time.sleep(.75)
-
-def fade_buffer(fade_amount):
-    num_pixels = 14
-    pixels = neopixel.NeoPixel(board.GP18, num_pixels, auto_write=False)
-    pixels.brightness = 0.5
-    for i in range(num_pixels):
-        r, g, b = pixels[i]
-        pixels[i] = (r * fade_amount // 255,
-                     g * fade_amount // 255,
-                     b * fade_amount // 255)
-
-def lost():
-    outer1 = [1, 2, 3, 4, 5, 6]
-    outer2 = [8, 9, 10, 11, 12, 13]
-    for i in range(6):
-        fade_buffer(70)          # lower = shorter tail, higher = longer tail
-        pixels[outer1[i]] = red   # use outer1[5 - i] for reverse direction
-        pixels[outer2[i]] = red   # use outer2[5 - i] for reverse direction
-        pixels.show()
-        time.sleep(0.09)
-        
 def main():
     rclpy.init()
     path = sys.argv[1] if len(sys.argv) > 1 else \

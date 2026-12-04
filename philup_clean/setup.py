@@ -28,8 +28,11 @@ setup(
             'yeehaw_node = philup_clean.yeehaw:main',
             'philup_follower = philup_clean.philup_follower:main',
             'coverage_planner = philup_clean.coverage_planner:main',
+            'led_test = philup_clean.led_test:main',
+            'eyes_node = philup_clean.eyes_node:main',
             'record_ramp = philup_clean.record_ramp:main',
             'waypoint_adapter = philup_clean.waypoint_adapter:main',
+            'servo_close = philup_clean.servo_close:main',
         ],
     },
 )
